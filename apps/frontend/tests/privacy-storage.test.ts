@@ -15,6 +15,10 @@ it('expires an abandoned resume-wizard draft after the 30-day draft window', () 
     'resume_wizard_draft',
     JSON.stringify({
       schemaVersion: 1,
+      // The builder and attachment drafts stamp `updatedAt` on the envelope,
+      // so a TTL reads it from there. Keeping it inside `state` would make the
+      // timestamp invisible to any implementation and the test unsatisfiable.
+      updatedAt: old,
       state: {
         step: 'question',
         asked_count: 1,
@@ -35,7 +39,6 @@ it('expires an abandoned resume-wizard draft after the 30-day draft window', () 
         inferred_skills: [],
         is_complete: false,
         warnings: [],
-        updatedAt: old,
       },
     })
   );
