@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   setContentLanguage: vi.fn(),
   fetchChatGptStatus: vi.fn(),
   fetchChatGptModels: vi.fn(),
+  resetDatabase: vi.fn(),
   unavailable: () => Promise.reject(new Error('not under test')),
 }));
 // Module-level so the page's load effect (deps: [t]) runs once.
@@ -72,6 +73,7 @@ vi.mock('@/lib/api/config', async (importOriginal) => {
     testLlmConnection: api.testLlmConnection,
     fetchFeatureConfig: api.fetchFeatureConfig,
     updateFeaturePrompts: api.updateFeaturePrompts,
+    resetDatabase: api.resetDatabase,
     fetchPromptConfig: api.unavailable,
     fetchFeaturePrompts: api.unavailable,
   };
@@ -102,6 +104,7 @@ beforeEach(() => {
   });
   api.updateLlmConfig.mockResolvedValue({});
   api.refreshStatus.mockResolvedValue(undefined);
+  api.resetDatabase.mockResolvedValue(undefined);
   // Per-test overrides must not leak: reset to "unavailable" every time.
   api.fetchFeatureConfig.mockImplementation(api.unavailable);
   api.testLlmConnection.mockImplementation(api.unavailable);
@@ -840,5 +843,36 @@ describe('settings page (accessibility)', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('effects')).toHaveTextContent('true');
     expect(localStorage.getItem('resume_matcher_effects')).toBe('true');
+  });
+
+  it('clears the resume-wizard draft when the database is reset', async () => {
+    // The reset dialog promises to delete ALL data. The wizard draft contains
+    // the user's name, contact details and employment history, so it must be
+    // cleared with the server-side database.
+    localStorage.setItem(
+      'resume_wizard_draft',
+      JSON.stringify({
+        schemaVersion: 1,
+        state: {
+          step: 'question',
+          asked_count: 1,
+          progress: { current: 1, total: 10 },
+          resume_data: { personalInfo: { name: 'PII-WIZARD-MARKER' } },
+          current_question: { text: 'Next?', section: 'summary' },
+          history: [],
+          inferred_skills: [],
+          is_complete: false,
+          warnings: [],
+        },
+      })
+    );
+
+    await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'settings.resetDatabase' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'common.reset' }));
+
+    await waitFor(() => expect(api.resetDatabase).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem('resume_wizard_draft')).toBeNull();
   });
 });

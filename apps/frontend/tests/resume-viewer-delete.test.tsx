@@ -74,4 +74,34 @@ describe('ResumeViewerPage — delete from the processing-failed error state', (
     fireEvent.click(within(dialog).getByRole('button', { name: 'resumeViewer.returnToDashboard' }));
     expect(push).toHaveBeenCalledWith('/dashboard');
   });
+
+  it('clears the local drafts that belong to the deleted resume', async () => {
+    // Unsaved builder and attachment drafts contain the same personal data as
+    // the server copy. Deleting the resume must not leave them behind.
+    localStorage.setItem('resume_builder_draft:resume-123', '{"personalInfo":{"name":"PII-DRAFT-MARKER"}}');
+    localStorage.setItem(
+      'resume_builder_attachment_draft:resume-123',
+      '{"coverLetter":"PII-ATTACHMENT-MARKER"}'
+    );
+    localStorage.setItem('master_resume_id', 'resume-123');
+
+    mockedFetchResume.mockResolvedValue({
+      title: 'Broken Resume',
+      raw_resume: { processing_status: 'failed' },
+    } as Awaited<ReturnType<typeof fetchResume>>);
+    mockedDeleteResume.mockResolvedValue(undefined);
+
+    render(<ResumeViewerPage />);
+    await screen.findByText('resumeViewer.errors.processingFailed');
+    fireEvent.click(screen.getByRole('button', { name: 'resumeViewer.deleteAndStartOver' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'confirmations.deleteResumeConfirmLabel' })
+    );
+
+    await waitFor(() => expect(mockedDeleteResume).toHaveBeenCalledWith('resume-123'));
+
+    expect(localStorage.getItem('master_resume_id')).toBeNull();
+    expect(localStorage.getItem('resume_builder_draft:resume-123')).toBeNull();
+    expect(localStorage.getItem('resume_builder_attachment_draft:resume-123')).toBeNull();
+  });
 });
