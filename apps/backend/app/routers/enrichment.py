@@ -41,6 +41,7 @@ from app.schemas.enrichment import (
     RegenerateRequest,
     RegenerateResponse,
 )
+from app.services.prompt_redaction import redact_resume_for_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +174,7 @@ async def analyze_resume(resume_id: str) -> AnalysisResponse:
     require_source_size(processed_data)
 
     # Build prompt with content language
-    resume_json = json.dumps(processed_data)
+    resume_json = json.dumps(redact_resume_for_prompt(processed_data))
     language = get_content_language()
     output_language = get_language_name(language)
     prompt = ANALYZE_RESUME_PROMPT.format(
@@ -288,7 +289,7 @@ async def generate_enhancements(request: EnhanceRequest) -> EnhancementPreview:
                 )
     else:
         # Legacy path — re-analyze to get question-to-item mapping
-        resume_json = json.dumps(processed_data)
+        resume_json = json.dumps(redact_resume_for_prompt(processed_data))
         language = get_content_language()
         output_language = get_language_name(language)
         analysis_prompt = ANALYZE_RESUME_PROMPT.format(

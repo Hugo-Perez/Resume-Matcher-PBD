@@ -13,6 +13,7 @@ from app.prompts.templates import (
     GENERATE_TITLE_PROMPT,
     OUTREACH_MESSAGE_PROMPT,
 )
+from app.services.prompt_redaction import redact_resume_for_prompt
 
 
 def _resolve_feature_prompt(
@@ -55,10 +56,14 @@ async def generate_cover_letter(
     template, is_custom = _resolve_feature_prompt(
         "cover_letter_prompt", COVER_LETTER_PROMPT
     )
+    resume_json = json.dumps(
+        redact_resume_for_prompt(resume_data, keep_name=True),
+        ensure_ascii=False,
+    )
     try:
         prompt = template.format(
             job_description=job_description,
-            resume_data=json.dumps(resume_data),
+            resume_data=resume_json,
             output_language=output_language,
         )
     except (KeyError, IndexError, ValueError) as e:
@@ -76,7 +81,7 @@ async def generate_cover_letter(
         )
         prompt = COVER_LETTER_PROMPT.format(
             job_description=job_description,
-            resume_data=json.dumps(resume_data),
+            resume_data=resume_json,
             output_language=output_language,
         )
 
@@ -110,10 +115,14 @@ async def generate_outreach_message(
     template, is_custom = _resolve_feature_prompt(
         "outreach_message_prompt", OUTREACH_MESSAGE_PROMPT
     )
+    resume_json = json.dumps(
+        redact_resume_for_prompt(resume_data, keep_name=True),
+        ensure_ascii=False,
+    )
     try:
         prompt = template.format(
             job_description=job_description,
-            resume_data=json.dumps(resume_data),
+            resume_data=resume_json,
             output_language=output_language,
         )
     except (KeyError, IndexError, ValueError) as e:
@@ -126,7 +135,7 @@ async def generate_outreach_message(
         )
         prompt = OUTREACH_MESSAGE_PROMPT.format(
             job_description=job_description,
-            resume_data=json.dumps(resume_data),
+            resume_data=resume_json,
             output_language=output_language,
         )
 

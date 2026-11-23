@@ -29,6 +29,10 @@ from app.prompts.templates import IMPROVE_SCHEMA_EXAMPLE
 from app.schemas import ResumeData, ResumeDiffSummary, ResumeFieldDiff
 from app.schemas.models import ImproveDiffResult, ResumeChange
 from app.services.parser import has_meaningful_resume_content
+from app.services.prompt_redaction import (
+    redact_resume_for_prompt,
+    redact_resume_text_for_prompt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -665,9 +669,14 @@ async def generate_resume_diffs(
     # Use structured JSON if available with month precision, else markdown
     if original_resume_data is not None:
         if _has_month_in_dates(original_resume_data):
-            resume_input = json.dumps(original_resume_data, ensure_ascii=False)
+            resume_input = json.dumps(
+                redact_resume_for_prompt(original_resume_data),
+                ensure_ascii=False,
+            )
         else:
-            resume_input = original_resume
+            resume_input = redact_resume_text_for_prompt(
+                original_resume, original_resume_data
+            )
     else:
         resume_input = original_resume
 
@@ -952,7 +961,9 @@ async def generate_skill_target_plan(
         existing_skills=json.dumps(existing_skills, ensure_ascii=False),
         job_keywords=_prepare_keywords_for_prompt(job_keywords),
         job_description=sanitized_jd,
-        original_resume=json.dumps(original_resume_data, ensure_ascii=False),
+        original_resume=json.dumps(
+            redact_resume_for_prompt(original_resume_data), ensure_ascii=False
+        ),
     )
 
     result = await complete_json(
@@ -1035,13 +1046,15 @@ async def improve_resume(
     # (year-only) dates — the markdown preserves months from the original PDF.
     if original_resume_data is not None:
         if _has_month_in_dates(original_resume_data):
-            resume_input = json.dumps(original_resume_data)
+            resume_input = json.dumps(redact_resume_for_prompt(original_resume_data))
         else:
             logger.info(
                 "Structured resume data has year-only dates; using raw markdown "
                 "to preserve month precision."
             )
-            resume_input = original_resume
+            resume_input = redact_resume_text_for_prompt(
+                original_resume, original_resume_data
+            )
     else:
         resume_input = original_resume
 

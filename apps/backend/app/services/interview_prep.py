@@ -11,6 +11,7 @@ from app.llm import (
 )
 from app.prompts import INTERVIEW_PREP_PROMPT, get_language_name
 from app.schemas import InterviewPrepData
+from app.services.prompt_redaction import redact_resume_for_prompt
 
 _JOB_DESCRIPTION_PROMPT_CHAR_LIMIT = 12_000
 _RESUME_DATA_PROMPT_CHAR_LIMIT = 30_000
@@ -108,7 +109,9 @@ async def generate_interview_prep(
             job_description,
             _JOB_DESCRIPTION_PROMPT_CHAR_LIMIT,
         ),
-        resume_data=_serialize_resume_data_for_prompt(resume_data),
+        resume_data=_serialize_resume_data_for_prompt(
+            redact_resume_for_prompt(resume_data)
+        ),
         output_language=get_language_name(language),
     )
     config = get_llm_config()

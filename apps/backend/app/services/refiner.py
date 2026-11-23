@@ -29,6 +29,7 @@ from app.schemas.refinement import (
     RefinementConfig,
     RefinementResult,
 )
+from app.services.prompt_redaction import redact_resume_for_prompt
 from app.services.resume_preservation import finalize_ai_resume
 
 logger = logging.getLogger(__name__)
@@ -580,16 +581,13 @@ def _prepare_job_description(job_description: str) -> tuple[str, bool]:
 def _validate_resume_structure(data: dict[str, Any]) -> bool:
     """LLM-014: Validate resume maintains required structure after keyword injection.
 
+    ``personalInfo`` is omitted from the keyword-injection prompt and restored
+    from the source by ``finalize_ai_resume``, so the response does not need to
+    carry it.
+
     Returns:
         True if structure is valid, False otherwise.
     """
-    # Check for required top-level keys
-    required_keys = ["personalInfo"]
-    for key in required_keys:
-        if key not in data:
-            logger.warning("Resume structure invalid: missing '%s'", key)
-            return False
-
     # Check that arrays are still arrays
     array_fields = ["workExperience", "education", "personalProjects"]
     for field in array_fields:
@@ -702,8 +700,8 @@ async def inject_keywords(
 
     prompt = KEYWORD_INJECTION_PROMPT.format(
         keywords_to_inject=json.dumps(keywords_to_inject),
-        current_resume=json.dumps(tailored),
-        master_resume=json.dumps(master),
+        current_resume=json.dumps(redact_resume_for_prompt(tailored)),
+        master_resume=json.dumps(redact_resume_for_prompt(master)),
         job_description=truncated_jd,
     )
 
