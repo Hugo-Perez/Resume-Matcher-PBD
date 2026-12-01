@@ -980,6 +980,10 @@
       "reasoningEffortHigh": "高",
       "reasoningEffortDescription": "仅影响具备推理能力的模型（gpt-5 系列、Claude 3.7+、DeepSeek R1、OpenAI o1/o3）。不支持的提供商会自动忽略该参数。",
       "testConnection": "测试连接",
+      "endpointConfirmationTitle": "确认 AI 端点更改",
+      "endpointConfirmationDescription": "运行 Resume Matcher 的终端已打印一次性验证码。请在 {minutes} 分钟内输入以允许此更改。这可防止远程调用者悄悄重定向你的简历数据。",
+      "endpointConfirmationCodeLabel": "确认码",
+      "endpointConfirmationHint": "请查看运行后端的终端。使用 Docker 时，请运行 `docker logs <容器>`。",
       "errorPrefix": "错误：{error}",
       "connectionSuccessful": "连接成功",
       "connectionFailed": "连接失败",
@@ -1085,6 +1089,7 @@
       "unableToSaveConfiguration": "无法保存配置",
       "failedToClearApiKeys": "清除 API 密钥失败，请重试。",
       "failedToResetDatabase": "重置数据库失败，请重试。",
+      "confirmationCodeFailed": "验证码无效或已过期。请再次保存以生成新的验证码。",
       "apiKeyRequiredForEndpoint": "请重新输入 API 密钥，以便在此基础 URL 或提供商上使用。"
     },
     "apiKeys": {

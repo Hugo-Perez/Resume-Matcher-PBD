@@ -18,8 +18,15 @@ from app.config import (
     settings,
 )
 from app.config_cache import invalidate_config_cache
+from app.config_confirmation import (
+    ConfirmationError,
+    change_fingerprint,
+    confirm_change,
+    create_confirmation,
+)
 from app.database import db
 from app.llm import (
+    AGENT_PROVIDER,
     API_BASE_KEY_BINDING,
     API_KEY_REQUIRED_FOR_ENDPOINT,
     LLMConfig,
@@ -94,6 +101,22 @@ def _moves_key_to_new_endpoint(
 def _proves_key(request_key: str | None, stored_key: str) -> bool:
     return bool(request_key) and secrets.compare_digest(
         request_key.encode("utf-8"), stored_key.encode("utf-8")
+    )
+
+
+def _changes_llm_endpoint(
+    previous: dict,
+    provider: str,
+    api_base: str | None,
+) -> bool:
+    """Whether the save moves resume traffic to a different provider/endpoint."""
+    # Agent mode makes no app-side model calls, so it cannot redirect resumes.
+    if provider == AGENT_PROVIDER:
+        return False
+    return provider != previous.get(
+        "provider", settings.llm_provider
+    ) or normalize_endpoint(api_base) != normalize_endpoint(
+        _effective_api_base(previous)
     )
 
 
@@ -246,6 +269,64 @@ async def update_llm_config(
                 "missing": ["api_key"],
             },
         )
+
+    # F1: once resumes exist, a provider/endpoint change is a data-flow change.
+    # Require a one-time code printed only in the backend terminal, so a stolen
+    # API token or a remote caller cannot silently redirect future resumes.
+    if _changes_llm_endpoint(previous, resolved_provider, _effective_api_base(stored)):
+        try:
+            stats = await db.get_stats()
+            resumes_exist = int(stats.get("total_resumes", 0)) > 0
+        except Exception:
+            logger.exception(
+                "Could not count resumes before an LLM endpoint change; "
+                "requiring confirmation"
+            )
+            resumes_exist = True
+        if resumes_exist:
+            fingerprint = change_fingerprint(
+                resolved_provider, _effective_api_base(stored)
+            )
+            if request.confirmation_id and request.confirmation_code:
+                try:
+                    confirm_change(
+                        request.confirmation_id,
+                        request.confirmation_code,
+                        fingerprint,
+                    )
+                except ConfirmationError as error:
+                    logger.warning("LLM endpoint confirmation failed: %s", error.code)
+                    raise HTTPException(
+                        status_code=400,
+                        detail={"code": error.code, "message": error.message},
+                    ) from error
+                logger.info(
+                    "LLM endpoint change confirmed via terminal code",
+                    extra={"provider": resolved_provider},
+                )
+            else:
+                confirmation_id, ttl = create_confirmation(
+                    fingerprint,
+                    provider=resolved_provider,
+                    api_base=_effective_api_base(stored),
+                )
+                logger.warning(
+                    "LLM endpoint change requires terminal confirmation",
+                    extra={"provider": resolved_provider},
+                )
+                raise HTTPException(
+                    status_code=428,
+                    detail={
+                        "code": "provider_change_confirmation_required",
+                        "confirmation_id": confirmation_id,
+                        "expires_in_seconds": ttl,
+                        "message": (
+                            "Enter the confirmation code printed in the backend "
+                            "terminal to allow this endpoint change."
+                        ),
+                    },
+                )
+
     # Bind a saved custom base to the key confirmed for it, so a key that
     # resolves later (a replaced or deleted key, LLM_API_KEY) is not sent there.
     # A save that neither moves nor proves the key keeps the existing binding.
@@ -273,7 +354,8 @@ async def update_llm_config(
     _save_config(stored)
 
     # Best-effort health check for server-side logs/diagnostics (do not block response).
-    background_tasks.add_task(_log_llm_health_check, test_config)
+    if settings.llm_health_check_on_save:
+        background_tasks.add_task(_log_llm_health_check, test_config)
 
     return LLMConfigResponse(
         provider=test_config.provider,

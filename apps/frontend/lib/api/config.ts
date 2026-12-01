@@ -34,6 +34,10 @@ export interface LLMConfigUpdate {
   api_base?: string | null;
   // Pass '' (empty string) to clear; null is ignored by the server.
   reasoning_effort?: ReasoningEffort | '' | null;
+  // Only for a provider/endpoint change while resumes exist: the server
+  // prints a one-time code in its terminal and asks for it here.
+  confirmation_id?: string;
+  confirmation_code?: string;
 }
 
 export interface DatabaseStats {
@@ -97,14 +101,19 @@ export async function updateLlmConfig(config: LLMConfigUpdate): Promise<LLMConfi
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { detail?: unknown };
     // FastAPI returns `detail` as a string OR a structured object (this
-    // endpoint now emits {code, field, missing} for a missing Base URL).
+    // endpoint emits {code, field, missing} for a missing Base URL and
+    // {code, confirmation_id, expires_in_seconds} for endpoint confirmation).
     // Passing an object straight to `new Error()` renders "[object Object]",
     // so serialize explicitly — same treatment as updateFeaturePrompts.
     let message: string;
     if (typeof data.detail === 'string') {
       message = data.detail;
     } else if (data.detail) {
-      message = JSON.stringify(data.detail);
+      const detailMessage =
+        typeof data.detail === 'object' && 'message' in data.detail
+          ? (data.detail as { message?: unknown }).message
+          : undefined;
+      message = typeof detailMessage === 'string' ? detailMessage : JSON.stringify(data.detail);
     } else {
       message = `Failed to update LLM config (status ${res.status}).`;
     }
@@ -112,7 +121,7 @@ export async function updateLlmConfig(config: LLMConfigUpdate): Promise<LLMConfi
       data.detail && typeof data.detail === 'object' && 'code' in data.detail
         ? String((data.detail as { code: unknown }).code)
         : undefined;
-    throw new LlmConfigError(message, code);
+    throw new LlmConfigError(message, code, data.detail);
   }
 
   return res.json();
@@ -121,16 +130,21 @@ export async function updateLlmConfig(config: LLMConfigUpdate): Promise<LLMConfi
 /** Raised by updateLlmConfig; `code` is the server's structured error code, if any. */
 export class LlmConfigError extends Error {
   code?: string;
+  detail?: unknown;
 
-  constructor(message: string, code?: string) {
+  constructor(message: string, code?: string, detail?: unknown) {
     super(message);
     this.name = 'LlmConfigError';
     this.code = code;
+    this.detail = detail;
   }
 }
 
 /** The server refuses to move a saved key to a new endpoint unless the key is sent too. */
 export const API_KEY_REQUIRED_FOR_ENDPOINT = 'api_key_required_for_endpoint';
+
+/** The server requires the one-time terminal code before redirecting model traffic. */
+export const PROVIDER_CHANGE_CONFIRMATION_REQUIRED = 'provider_change_confirmation_required';
 
 // Legacy function for backwards compatibility
 export async function updateLlmApiKey(value: string): Promise<string> {

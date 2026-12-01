@@ -980,6 +980,10 @@
       "reasoningEffortHigh": "高",
       "reasoningEffortDescription": "推論対応モデル（gpt-5 系、Claude 3.7+、DeepSeek R1、OpenAI o1/o3）にのみ影響します。対応していないプロバイダーではこの値は自動的に無視されます。",
       "testConnection": "接続テスト",
+      "endpointConfirmationTitle": "AI エンドポイントの変更を確認",
+      "endpointConfirmationDescription": "Resume Matcher を実行しているターミナルにワンタイムコードが表示されました。{minutes} 分以内に入力して、この変更を許可してください。これにより、リモートの呼び出し元が履歴書データを無断で転送するのを防ぎます。",
+      "endpointConfirmationCodeLabel": "確認コード",
+      "endpointConfirmationHint": "バックエンドを実行しているターミナルを確認してください。Docker の場合は `docker logs <コンテナ>` を使用します。",
       "errorPrefix": "エラー: {error}",
       "connectionSuccessful": "接続成功",
       "connectionFailed": "接続失敗",
@@ -1085,6 +1089,7 @@
       "unableToSaveConfiguration": "設定を保存できません",
       "failedToClearApiKeys": "API キーの消去に失敗しました。もう一度お試しください。",
       "failedToResetDatabase": "データベースのリセットに失敗しました。もう一度お試しください。",
+      "confirmationCodeFailed": "コードが無効か期限切れです。もう一度保存して新しいコードを生成してください。",
       "apiKeyRequiredForEndpoint": "このベース URL またはプロバイダーで使用するには、API キーを再入力してください。"
     },
     "apiKeys": {

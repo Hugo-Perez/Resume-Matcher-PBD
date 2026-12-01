@@ -873,6 +873,10 @@ class LLMConfigRequest(BaseModel):
     model: str | None = None
     api_key: str | None = None
     api_base: str | None = None
+    # Present only after the user reads the one-time code from the server
+    # terminal when a provider/endpoint change is made while resumes exist.
+    confirmation_id: str | None = None
+    confirmation_code: str | None = None
     # Optional reasoning-effort override.
     #   - A valid value ("minimal"/"low"/"medium"/"high") updates the setting.
     #   - Empty string clears the field — the server persists "" rather than

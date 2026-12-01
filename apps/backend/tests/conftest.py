@@ -35,6 +35,10 @@ os.environ["ALLOWED_HOSTS"] = "test,t,192.168.1.5,other"
 TEST_API_TOKEN = "test-api-token"
 _ORIGINAL_API_TOKEN = os.environ.get("API_TOKEN")
 os.environ["API_TOKEN"] = TEST_API_TOKEN
+# A developer .env may disable automatic health checks for fake-key testing.
+# The suite's health-check tests expect the normal behaviour.
+_ORIGINAL_LLM_HEALTH_CHECK_ON_SAVE = os.environ.get("LLM_HEALTH_CHECK_ON_SAVE")
+os.environ["LLM_HEALTH_CHECK_ON_SAVE"] = "true"
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or None
 
 import app.config as _config_module  # noqa: E402 - DATA_DIR must be set first
@@ -61,6 +65,10 @@ def pytest_unconfigure(config: pytest.Config) -> None:
         os.environ.pop("API_TOKEN", None)
     else:
         os.environ["API_TOKEN"] = _ORIGINAL_API_TOKEN
+    if _ORIGINAL_LLM_HEALTH_CHECK_ON_SAVE is None:
+        os.environ.pop("LLM_HEALTH_CHECK_ON_SAVE", None)
+    else:
+        os.environ["LLM_HEALTH_CHECK_ON_SAVE"] = _ORIGINAL_LLM_HEALTH_CHECK_ON_SAVE
     for key, value in _ORIGINAL_DATABASE_ENV.items():
         if value is None:
             os.environ.pop(key, None)

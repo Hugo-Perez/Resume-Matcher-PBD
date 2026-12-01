@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter
 
 from app.chatgpt_auth import is_connected as chatgpt_is_connected
+from app.config import settings
 from app.database import db
 from app.llm import AGENT_PROVIDER, check_llm_health, get_llm_config
 from app.schemas import HealthResponse, StatusResponse
@@ -55,8 +56,13 @@ async def get_status() -> StatusResponse:
             or config.provider in ("ollama", "openai_compatible", "claude_cli")
             or (config.provider == "chatgpt" and chatgpt_is_connected())
         )
-        llm_status = await check_llm_health(config)
-        llm_healthy = bool(llm_status.get("healthy"))
+        if settings.llm_health_check_on_save:
+            llm_status = await check_llm_health(config)
+            llm_healthy = bool(llm_status.get("healthy"))
+        else:
+            # PoC/testing mode: skip the live probe so a fake key does not log
+            # an authentication error on every status poll.
+            llm_healthy = llm_configured
     except Exception:
         logger.exception("Status: LLM health check failed")
 

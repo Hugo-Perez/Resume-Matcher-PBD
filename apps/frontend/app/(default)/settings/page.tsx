@@ -23,6 +23,7 @@ import {
   llmProviderToKeyProvider,
   API_KEY_PROVIDER_INFO,
   API_KEY_REQUIRED_FOR_ENDPOINT,
+  PROVIDER_CHANGE_CONFIRMATION_REQUIRED,
   LlmConfigError,
   type LLMConfigUpdate,
   type LLMProvider,
@@ -56,6 +57,15 @@ import { PageFrame } from '@/components/ui/page-frame';
 import { PageHeader } from '@/components/ui/page-header';
 import { SettingsAbout, SettingsSupportStrip } from '@/components/settings/community';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Dropdown } from '@/components/ui/dropdown';
 import {
   FloppyDisk,
@@ -204,6 +214,17 @@ export default function SettingsPage() {
 
   // Health check result from manual test
   const [healthCheck, setHealthCheck] = useState<LLMHealthCheck | null>(null);
+
+  // One-time terminal confirmation for changing provider/api_base while
+  // resumes exist. The code itself is only printed in the backend terminal.
+  const [endpointConfirmation, setEndpointConfirmation] = useState<{
+    id: string;
+    expiresInSeconds: number;
+  } | null>(null);
+  const [endpointConfirmationCode, setEndpointConfirmationCode] = useState('');
+  const [endpointConfirmationError, setEndpointConfirmationError] = useState<string | null>(null);
+  const [endpointConfirmationSaving, setEndpointConfirmationSaving] = useState(false);
+  const pendingEndpointUpdateRef = useRef<LLMConfigUpdate | null>(null);
 
   // Feature config state
   const [enableCoverLetter, setEnableCoverLetter] = useState(false);
@@ -500,6 +521,56 @@ export default function SettingsPage() {
     setHasStoredApiKey(providerHasStoredKey(newProvider));
   };
 
+  const completeConfigSave = async () => {
+    // Refresh the per-provider key status + cached system status after save.
+    const statuses = await refreshApiKeyStatus();
+    setApiKey('');
+    setHasStoredApiKey(
+      statuses.some((s) => s.provider === llmProviderToKeyProvider(provider) && s.configured)
+    );
+    await refreshStatus();
+
+    setStatus('saved');
+    setTimeout(() => setStatus('idle'), 2000);
+  };
+
+  const cancelEndpointConfirmation = () => {
+    pendingEndpointUpdateRef.current = null;
+    setEndpointConfirmation(null);
+    setEndpointConfirmationCode('');
+    setEndpointConfirmationError(null);
+    setEndpointConfirmationSaving(false);
+  };
+
+  const handleConfirmEndpointChange = async () => {
+    const pending = pendingEndpointUpdateRef.current;
+    const code = endpointConfirmationCode.trim();
+    if (!pending || !endpointConfirmation || !code) return;
+
+    setEndpointConfirmationSaving(true);
+    setEndpointConfirmationError(null);
+    try {
+      await updateLlmConfig({
+        ...pending,
+        confirmation_id: endpointConfirmation.id,
+        confirmation_code: code,
+      });
+      pendingEndpointUpdateRef.current = null;
+      setEndpointConfirmation(null);
+      setEndpointConfirmationCode('');
+      await completeConfigSave();
+    } catch (err) {
+      console.error('Failed to confirm endpoint change', err);
+      setEndpointConfirmationError(
+        err instanceof LlmConfigError
+          ? t('settings.errors.confirmationCodeFailed')
+          : (err as Error).message || t('settings.errors.unableToSaveConfiguration')
+      );
+    } finally {
+      setEndpointConfirmationSaving(false);
+    }
+  };
+
   // Save configuration
   const handleSave = async () => {
     setStatus('saving');
@@ -541,18 +612,31 @@ export default function SettingsPage() {
       if (trimmedKey) {
         update.api_key = trimmedKey;
       }
-      await updateLlmConfig(update);
 
-      // Refresh the per-provider key status + cached system status after save.
-      const statuses = await refreshApiKeyStatus();
-      setApiKey('');
-      setHasStoredApiKey(
-        statuses.some((s) => s.provider === llmProviderToKeyProvider(provider) && s.configured)
-      );
-      await refreshStatus();
+      try {
+        await updateLlmConfig(update);
+      } catch (err) {
+        if (err instanceof LlmConfigError && err.code === PROVIDER_CHANGE_CONFIRMATION_REQUIRED) {
+          const detail = err.detail as
+            | { confirmation_id?: unknown; expires_in_seconds?: unknown }
+            | undefined;
+          if (typeof detail?.confirmation_id === 'string') {
+            pendingEndpointUpdateRef.current = update;
+            setEndpointConfirmation({
+              id: detail.confirmation_id,
+              expiresInSeconds:
+                typeof detail.expires_in_seconds === 'number' ? detail.expires_in_seconds : 300,
+            });
+            setEndpointConfirmationCode('');
+            setEndpointConfirmationError(null);
+            setStatus('idle');
+            return;
+          }
+        }
+        throw err;
+      }
 
-      setStatus('saved');
-      setTimeout(() => setStatus('idle'), 2000);
+      await completeConfigSave();
     } catch (err) {
       console.error('Failed to save config', err);
       if (err instanceof LlmConfigError && err.code === API_KEY_REQUIRED_FOR_ENDPOINT) {
@@ -1705,6 +1789,84 @@ export default function SettingsPage() {
           </div>
         </div>
       </PageFrame>
+
+      <Dialog
+        open={endpointConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open) cancelEndpointConfirmation();
+        }}
+        dismissible={!endpointConfirmationSaving}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{t('settings.llmConfiguration.endpointConfirmationTitle')}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            <DialogDescription>
+              {t('settings.llmConfiguration.endpointConfirmationDescription', {
+                minutes: Math.ceil((endpointConfirmation?.expiresInSeconds ?? 300) / 60),
+              })}
+            </DialogDescription>
+            <div className="space-y-2">
+              <Label htmlFor="endpoint-confirmation-code">
+                {t('settings.llmConfiguration.endpointConfirmationCodeLabel')}
+              </Label>
+              <Input
+                id="endpoint-confirmation-code"
+                value={endpointConfirmationCode}
+                onChange={(event) =>
+                  setEndpointConfirmationCode(event.target.value.replace(/\D/g, '').slice(0, 6))
+                }
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    !endpointConfirmationSaving &&
+                    endpointConfirmationCode.trim()
+                  ) {
+                    event.preventDefault();
+                    void handleConfirmEndpointChange();
+                  }
+                }}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="123456"
+                className="font-mono tracking-[0.3em]"
+              />
+              <p className="text-xs text-steel font-mono">
+                {t('settings.llmConfiguration.endpointConfirmationHint')}
+              </p>
+            </div>
+            {endpointConfirmationError && (
+              <Alert tone="error" className="break-words">
+                {endpointConfirmationError}
+              </Alert>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={cancelEndpointConfirmation}
+              disabled={endpointConfirmationSaving}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => void handleConfirmEndpointChange()}
+              disabled={endpointConfirmationSaving || endpointConfirmationCode.trim().length === 0}
+            >
+              {endpointConfirmationSaving ? (
+                <>
+                  <SpinnerGap aria-hidden="true" className="animate-spin" />
+                  {t('common.saving')}
+                </>
+              ) : (
+                t('common.confirm')
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <SubscriptionRiskDialog
         provider={riskProvider}

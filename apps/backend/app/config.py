@@ -310,6 +310,10 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_api_base: str | None = None  # For Ollama or custom endpoints
     log_llm: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "WARNING"
+    # Automatic LLM health checks (after saving config and in /status).
+    # Disable while testing with a fake key so provider auth errors do not
+    # obscure the save flow.
+    llm_health_check_on_save: bool = True
 
     @field_validator("llm_provider", mode="before")
     @classmethod

@@ -980,6 +980,10 @@
       "reasoningEffortHigh": "Alto",
       "reasoningEffortDescription": "Afeta apenas modelos com capacidade de raciocínio (família gpt-5, Claude 3.7+, DeepSeek R1, OpenAI o1/o3). Provedores não compatíveis descartam este valor automaticamente.",
       "testConnection": "Testar Conexão",
+      "endpointConfirmationTitle": "Confirmar alteração do endpoint de IA",
+      "endpointConfirmationDescription": "Um código de uso único foi impresso no terminal onde o Resume Matcher está sendo executado. Digite-o em até {minutes} minutos para permitir esta alteração. Isso impede que um chamador remoto redirecione seus dados de currículo silenciosamente.",
+      "endpointConfirmationCodeLabel": "Código de confirmação",
+      "endpointConfirmationHint": "Verifique o terminal onde o backend está sendo executado. No Docker, use `docker logs <contêiner>`.",
       "errorPrefix": "ERRO: {error}",
       "connectionSuccessful": "CONEXÃO BEM-SUCEDIDA",
       "connectionFailed": "CONEXÃO FALHOU",
@@ -1085,6 +1089,7 @@
       "unableToSaveConfiguration": "Não foi possível salvar a configuração",
       "failedToClearApiKeys": "Falha ao limpar chaves de API. Por favor, tente novamente.",
       "failedToResetDatabase": "Falha ao redefinir banco de dados. Por favor, tente novamente.",
+      "confirmationCodeFailed": "Esse código é inválido ou expirou. Clique em Salvar novamente para gerar um novo código.",
       "apiKeyRequiredForEndpoint": "Digite a chave de API novamente para usá-la com esta URL base ou provedor."
     },
     "apiKeys": {

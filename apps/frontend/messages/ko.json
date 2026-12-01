@@ -980,6 +980,10 @@
       "reasoningEffortHigh": "높음",
       "reasoningEffortDescription": "추론 지원 모델(gpt-5 계열, Claude 3.7 이상, DeepSeek R1, OpenAI o1/o3)에만 영향을 줍니다. 지원하지 않는 제공업체에서는 이 값이 자동으로 무시됩니다.",
       "testConnection": "연결 테스트",
+      "endpointConfirmationTitle": "AI 엔드포인트 변경 확인",
+      "endpointConfirmationDescription": "Resume Matcher가 실행 중인 터미널에 일회용 코드가 출력되었습니다. 이 변경을 허용하려면 {minutes}분 이내에 입력하세요. 원격 호출자가 이력서 데이터를 몰래 다른 곳으로 보내는 것을 방지합니다.",
+      "endpointConfirmationCodeLabel": "확인 코드",
+      "endpointConfirmationHint": "백엔드가 실행 중인 터미널을 확인하세요. Docker에서는 `docker logs <컨테이너>`를 사용하세요.",
       "errorPrefix": "오류: {error}",
       "connectionSuccessful": "연결 성공",
       "connectionFailed": "연결 실패",
@@ -1085,6 +1089,7 @@
       "unableToSaveConfiguration": "구성을 저장할 수 없습니다",
       "failedToClearApiKeys": "API 키 삭제에 실패했습니다. 다시 시도해 주세요.",
       "failedToResetDatabase": "데이터베이스 초기화에 실패했습니다. 다시 시도해 주세요.",
+      "confirmationCodeFailed": "코드가 유효하지 않거나 만료되었습니다. 다시 저장하여 새 코드를 생성하세요.",
       "apiKeyRequiredForEndpoint": "이 기본 URL 또는 제공업체에서 사용하려면 API 키를 다시 입력하세요."
     },
     "apiKeys": {

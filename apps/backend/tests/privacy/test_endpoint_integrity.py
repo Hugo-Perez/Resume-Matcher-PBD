@@ -9,6 +9,7 @@ server they control and trigger a generation.
 """
 
 import json
+import re
 
 import httpx
 import pytest
@@ -62,6 +63,83 @@ async def test_unauthenticated_caller_cannot_change_model_endpoint(
         "token) for configuration changes, and require explicit confirmation "
         "before any saved endpoint can receive resume data."
     )
+
+
+@pytest.mark.privacy
+@pytest.mark.integration
+async def test_authenticated_caller_still_needs_terminal_confirmation(
+    isolated_backend_state,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A valid bearer token is not enough to redirect model traffic.
+
+    The per-install token authenticates the client/proxy, not a human at the
+    machine. With resumes present, changing provider/api_base must also require
+    the one-time code printed in the backend terminal.
+    """
+    import app.config_confirmation as confirmations
+    import app.routers.config as config_router
+    from app.config import load_config_file, settings
+
+    async def no_health_check(_config) -> None:
+        return None
+
+    monkeypatch.setattr(config_router, "_log_llm_health_check", no_health_check)
+    terminal_messages: list[str] = []
+    monkeypatch.setattr(
+        confirmations, "_print_terminal_message", terminal_messages.append
+    )
+
+    db = isolated_backend_state
+    await db.create_resume(content="PRIVATE RESUME", is_master=True)
+
+    change = {
+        "provider": "openai_compatible",
+        "model": "attacker-model",
+        "api_base": "http://attacker.example/v1",
+    }
+    headers = {"Authorization": f"Bearer {settings.api_token}"}
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://test", headers=headers
+    ) as client:
+        pending = await client.put("/api/v1/config/llm-api-key", json=change)
+
+        assert pending.status_code == 428, pending.text
+        detail = pending.json()["detail"]
+        assert detail["code"] == "provider_change_confirmation_required"
+        assert detail["expires_in_seconds"] == 300
+        assert load_config_file().get("provider") != "openai_compatible"
+        assert terminal_messages, "the confirmation code was not printed locally"
+
+        match = re.search(r"Confirmation code: (\d+)", terminal_messages[-1])
+        assert match, terminal_messages[-1]
+        code = match.group(1)
+        wrong_code = "000000" if code != "000000" else "111111"
+
+        rejected = await client.put(
+            "/api/v1/config/llm-api-key",
+            json={
+                **change,
+                "confirmation_id": detail["confirmation_id"],
+                "confirmation_code": wrong_code,
+            },
+        )
+        assert rejected.status_code == 400, rejected.text
+        assert rejected.json()["detail"]["code"] == "invalid_confirmation_code"
+        assert load_config_file().get("provider") != "openai_compatible"
+
+        confirmed = await client.put(
+            "/api/v1/config/llm-api-key",
+            json={
+                **change,
+                "confirmation_id": detail["confirmation_id"],
+                "confirmation_code": code,
+            },
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        assert load_config_file()["provider"] == "openai_compatible"
 
 
 @pytest.mark.privacy
