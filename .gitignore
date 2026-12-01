@@ -38,6 +38,8 @@ uv.lock
 
 # Encryption secret for API keys at rest - NEVER COMMIT
 **/data/.secret_key
+# Per-install API bearer token - NEVER COMMIT
+**/data/.api_token
 # Sign in with ChatGPT credentials (encrypted) and their refresh lock - NEVER COMMIT
 **/data/chatgpt_credentials.enc
 # save_record() stages the write here; an interrupted process can leave it behind

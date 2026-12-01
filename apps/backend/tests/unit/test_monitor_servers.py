@@ -88,7 +88,10 @@ def test_owned_backend_reads_seed_and_selected_credentials_then_tears_down(
         assert servers.boot(with_frontend=False) == {"frontend_up": False}
         processes = list(servers.procs)
         response = httpx.get(
-            f"{servers.api_base}/resumes", params={"resume_id": resume_id}, timeout=5
+            f"{servers.api_base}/resumes",
+            params={"resume_id": resume_id},
+            headers=servers.api_headers,
+            timeout=5,
         )
         assert response.status_code == 200
         assert (

@@ -30,6 +30,11 @@ os.environ["DATABASE_SCHEMA"] = ""
 # ChatGPT origin-guard tests model a LAN deployment (192.168.1.5) that opted in.
 _ORIGINAL_ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS")
 os.environ["ALLOWED_HOSTS"] = "test,t,192.168.1.5,other"
+# All API tests authenticate with this token by default; privacy tests
+# deliberately omit it to verify that unauthenticated callers are rejected.
+TEST_API_TOKEN = "test-api-token"
+_ORIGINAL_API_TOKEN = os.environ.get("API_TOKEN")
+os.environ["API_TOKEN"] = TEST_API_TOKEN
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or None
 
 import app.config as _config_module  # noqa: E402 - DATA_DIR must be set first
@@ -52,6 +57,10 @@ def pytest_unconfigure(config: pytest.Config) -> None:
         os.environ.pop("ALLOWED_HOSTS", None)
     else:
         os.environ["ALLOWED_HOSTS"] = _ORIGINAL_ALLOWED_HOSTS
+    if _ORIGINAL_API_TOKEN is None:
+        os.environ.pop("API_TOKEN", None)
+    else:
+        os.environ["API_TOKEN"] = _ORIGINAL_API_TOKEN
     for key, value in _ORIGINAL_DATABASE_ENV.items():
         if value is None:
             os.environ.pop(key, None)
@@ -70,6 +79,35 @@ def pytest_collection_modifyitems(
             item.add_marker(pytest.mark.skip(reason="SQLite-specific"))
         if not TEST_DATABASE_URL and "postgres" in item.keywords:
             item.add_marker(pytest.mark.skip(reason="TEST_DATABASE_URL not set"))
+
+
+@pytest.fixture(autouse=True)
+def authenticate_api_requests(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[None]:
+    """Authenticate ASGI API requests unless a privacy test asks for none."""
+    if request.node.get_closest_marker("privacy"):
+        yield
+        return
+
+    import httpx
+
+    original = httpx.ASGITransport.handle_async_request
+
+    async def handle_with_token(
+        transport: httpx.ASGITransport, outgoing: httpx.Request
+    ) -> httpx.Response:
+        if outgoing.url.path.startswith("/api/v1") and outgoing.url.path not in (
+            "/api/v1/health",
+            "/api/v1/health/",
+        ):
+            if "authorization" not in outgoing.headers:
+                outgoing.headers["authorization"] = f"Bearer {TEST_API_TOKEN}"
+        return await original(transport, outgoing)
+
+    monkeypatch.setattr(httpx.ASGITransport, "handle_async_request", handle_with_token)
+    yield
 
 
 def postgres_test_url() -> str:

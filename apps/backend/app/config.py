@@ -429,6 +429,11 @@ class Settings(BaseSettings):
         hosts.update(h.strip() for h in self.allowed_hosts.split(",") if h.strip())
         return sorted(hosts)
 
+    # Per-install API bearer token. Empty: generated at startup and stored
+    # owner-only in the data directory. API_TOKEN still overrides the file.
+    api_token: str = ""
+    api_token_file: str = ""
+
     # Paths
     data_dir: Path = Path(__file__).parent.parent / "data"
 

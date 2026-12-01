@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.ai_budget import operation_error_content
+from app.api_auth import ApiTokenMiddleware, get_api_token
 from app.config import settings
 from app.database import DatabaseBusyError, db
 from app.host_guard import HostGuardMiddleware
@@ -51,6 +52,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager."""
     # Startup
     settings.data_dir.mkdir(parents=True, exist_ok=True)
+    # Generate the per-install API token before serving requests. The Next.js
+    # proxy reads the same owner-only file and adds the bearer header.
+    get_api_token()
     if settings.database_url:
         from app.db_url import redact
 
@@ -128,6 +132,8 @@ app.add_middleware(
 )
 # Added last so it runs first: reject requests for hosts this app does not serve.
 app.add_middleware(HostGuardMiddleware, allowed_hosts=settings.effective_allowed_hosts)
+# Added after the host guard so every /api/v1 request must also carry the token.
+app.add_middleware(ApiTokenMiddleware)
 
 # Include routers
 app.include_router(health_router, prefix="/api/v1")

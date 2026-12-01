@@ -148,7 +148,12 @@ def cmd_sweep(args: argparse.Namespace) -> int:
                     on_error=bundle.write_diagnostic,
                 ):
                     result = tailor(
-                        resume_id, jd_text, keywords, master, api_base=servers.api_base
+                        resume_id,
+                        jd_text,
+                        keywords,
+                        master,
+                        api_base=servers.api_base,
+                        headers=servers.api_headers,
                     )
                     bundle.write_json(vdir / "tailored.json", result["tailored"])
                     bundle.write_json(vdir / "scores.json", result["scores"])
@@ -185,7 +190,9 @@ def cmd_sweep(args: argparse.Namespace) -> int:
                 ) as step:
                     if servers.frontend_up and result["tailored_resume_id"]:
                         pdf, render = render_variation(
-                            result["tailored_resume_id"], api_base=servers.api_base
+                            result["tailored_resume_id"],
+                            api_base=servers.api_base,
+                            headers=servers.api_headers,
                         )
                         (vdir / "resume.pdf").write_bytes(pdf)
                         bundle.write_json(vdir / "render.json", render)

@@ -67,11 +67,13 @@ def tailor(
     original: dict[str, Any],
     *,
     api_base: str = API_BASE,
+    headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """jobs/upload -> improve/preview -> improve/confirm; returns tailored + scores."""
     jobs_resp = httpx.post(
         f"{api_base}/jobs/upload",
         json={"job_descriptions": [jd_text], "resume_id": resume_id},
+        headers=headers,
         timeout=120,
     )
     jobs_resp.raise_for_status()
@@ -83,6 +85,7 @@ def tailor(
     preview_resp = httpx.post(
         f"{api_base}/resumes/improve/preview",
         json={"resume_id": resume_id, "job_id": job_id},
+        headers=headers,
         timeout=240,
     )
     preview_resp.raise_for_status()
@@ -99,6 +102,7 @@ def tailor(
             "improvements": improvements,
             "preview_id": data.get("preview_id"),
         },
+        headers=headers,
         timeout=240,
     )
     confirm_resp.raise_for_status()

@@ -37,13 +37,9 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
-    // Note: Next.js serves filesystem routes (app/api/) before rewrites.
-    // Do not create app/api/ routes or they will shadow the backend proxy.
+    // /api/* is proxied by proxy.ts, which adds the per-install bearer token.
+    // The public routes below stay here because they need no token.
     return [
-      {
-        source: '/api/:path*',
-        destination: `${BACKEND_ORIGIN}/api/:path*`,
-      },
       {
         // Sign in with ChatGPT returns the browser to http://127.0.0.1:<port>/auth/callback
         // (a fixed path, loopback only). Serving it on the frontend port lets Docker, which

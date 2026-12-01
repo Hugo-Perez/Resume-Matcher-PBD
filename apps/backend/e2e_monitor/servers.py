@@ -60,6 +60,19 @@ class Servers:
         return f"http://127.0.0.1:{self.backend_port}/api/v1"
 
     @property
+    def api_headers(self) -> dict[str, str]:
+        """Bearer header for the backend token generated in this run's data dir."""
+        try:
+            token = (
+                (self.bundle.data_dir / ".api_token")
+                .read_text(encoding="utf-8")
+                .strip()
+            )
+        except OSError:
+            return {}
+        return {"Authorization": f"Bearer {token}"} if token else {}
+
+    @property
     def frontend_url(self) -> str:
         return f"http://127.0.0.1:{self.frontend_port}"
 
@@ -136,6 +149,8 @@ class Servers:
         env.update(
             {
                 "DATA_DIR": str(self.bundle.data_dir),
+                # Keep the backend and frontend on the same per-run token file.
+                "API_TOKEN_FILE": str(self.bundle.data_dir / ".api_token"),
                 "LLM_API_KEY": "",
                 "LLM_PROVIDER": selected.provider,
                 "LLM_MODEL": selected.model,
@@ -270,4 +285,5 @@ class Servers:
             finally:
                 asyncio.run(db.close())
                 (self.bundle.data_dir / ".secret_key").unlink(missing_ok=True)
+                (self.bundle.data_dir / ".api_token").unlink(missing_ok=True)
                 self._credentials_prepared = False
