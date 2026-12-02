@@ -28,6 +28,7 @@ from app.config import (
 )
 from app.crypto import keyed_digest
 from app.host_guard import LOOPBACK_HOSTS
+from app.log_redaction import install_log_redaction_filter
 
 LITELLM_LOGGER_NAMES = ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
 
@@ -37,9 +38,14 @@ def _configure_litellm_logging() -> None:
     numeric_level = getattr(logging, settings.log_llm, logging.WARNING)
     for logger_name in LITELLM_LOGGER_NAMES:
         logging.getLogger(logger_name).setLevel(numeric_level)
+    install_log_redaction_filter()
 
 
 _configure_litellm_logging()
+
+# Never let LiteLLM's request logger print prompts (resume content) even when
+# LOG_LLM=DEBUG. The app's own redaction filter is the second layer.
+litellm.turn_off_message_logging = True
 
 # Let LiteLLM drop provider-unsupported params (reasoning_effort, non-default
 # temperature, etc.) instead of raising UnsupportedParamsError. This replaces

@@ -23,6 +23,7 @@ from app.config import settings
 from app.database import DatabaseBusyError, db
 from app.file_security import secure_directory, set_private_umask
 from app.host_guard import HostGuardMiddleware
+from app.log_redaction import install_log_redaction_filter
 from app.pdf import close_pdf_renderer
 from app.routers import (
     applications_router,
@@ -40,9 +41,10 @@ from app.routers.resumes import drain_processing_cleanup_tasks
 
 
 def _configure_application_logging() -> None:
-    """Set application log level from configuration."""
+    """Set application log level from configuration and redact PII."""
     numeric_level = getattr(logging, settings.log_level, logging.INFO)
     logging.getLogger("app").setLevel(numeric_level)
+    install_log_redaction_filter()
 
 
 _configure_application_logging()

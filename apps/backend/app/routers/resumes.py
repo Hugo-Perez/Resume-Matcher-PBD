@@ -32,6 +32,7 @@ from app.database import (
     ResumeNotFoundError,
     db,
 )
+from app.log_redaction import safe_exception_summary
 from app.pdf import PRINT_ERROR_SELECTOR, PDFRenderError, render_resume_pdf
 from app.preview import (
     PreviewBusyError,
@@ -247,7 +248,7 @@ def _parse_interview_prep(
         logger.warning(
             "Invalid interview_prep payload for resume %s: %s",
             resume_id or "<unknown>",
-            e,
+            safe_exception_summary(e),
         )
         return None
 
@@ -297,7 +298,12 @@ def _raise_improve_error(
     error: Exception,
     detail: str,
 ) -> NoReturn:
-    logger.error("Resume %s failed during %s: %s", action, stage, error)
+    logger.error(
+        "Resume %s failed during %s: %s",
+        action,
+        stage,
+        safe_exception_summary(error),
+    )
     raise HTTPException(status_code=500, detail=detail)
 
 
@@ -1134,7 +1140,11 @@ async def upload_resume(
         except (DatabaseBusyError, AIOperationDeadlineExceeded, PromptSizeError):
             raise
         except Exception as e:
-            logger.warning(f"Resume parsing to JSON failed for {file.filename}: {e}")
+            logger.warning(
+                "Resume parsing to JSON failed for %s: %s",
+                file.filename,
+                safe_exception_summary(e),
+            )
             outcome = await db.finish_resume_processing(
                 resume["resume_id"],
                 processing_token,
