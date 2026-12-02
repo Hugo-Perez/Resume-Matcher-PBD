@@ -10,6 +10,7 @@ Two engines back one database:
   synchronous LLM hot path (``get_llm_config`` → ``resolve_api_key``).
 """
 
+import asyncio
 import copy
 import logging
 import shutil
@@ -34,6 +35,11 @@ from app.db_engine import (
     make_sync_engine,
 )
 from app.db_url import validate_schema_name
+from app.file_security import (
+    secure_directory,
+    secure_sqlite_path,
+    set_private_umask,
+)
 from app.models import (
     ApiKey,
     Application,
@@ -155,14 +161,17 @@ class Database:
         self.schema = validate_schema_name(schema) if self.url and schema else None
         self.db_path: Path | None = None
         if self.url is None:
+            set_private_umask()
             self.db_path = db_path or settings.sqlite_path
-            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            secure_directory(self.db_path.parent)
         self.lock_timeout_ms = WRITE_LOCK_TIMEOUT_MS
         self._async_engine = None
         self._async_session_factory: async_sessionmaker[AsyncSession] | None = None
         self._sync_engine = None
         self._sync_session_factory: sessionmaker[Session] | None = None
         self._initialized = False
+        self._vacuum_task: asyncio.Task[None] | None = None
+        self._vacuum_requested = False
 
     # -- engine / session plumbing ------------------------------------------
 
@@ -185,6 +194,8 @@ class Database:
         self._async_session_factory = async_sessionmaker(
             self._async_engine, expire_on_commit=False
         )
+        if self.db_path is not None:
+            secure_sqlite_path(self.db_path)
         self._initialized = True
 
     @property
@@ -232,6 +243,7 @@ class Database:
 
     async def close(self) -> None:
         """Dispose engines and release file handles."""
+        await self.vacuum()
         if self._async_engine is not None:
             await self._async_engine.dispose()
             self._async_engine = None
@@ -241,6 +253,45 @@ class Database:
             self._sync_engine = None
             self._sync_session_factory = None
         self._initialized = False
+
+    def _vacuum_sqlite(self) -> None:
+        """Checkpoint the WAL and rebuild the SQLite file without free pages."""
+        if self.url is not None or self._sync_engine is None:
+            return
+        try:
+            with self._sync_engine.connect().execution_options(
+                isolation_level="AUTOCOMMIT"
+            ) as connection:
+                connection.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+                connection.exec_driver_sql("VACUUM")
+        except OperationalError:
+            logger.warning(
+                "SQLite VACUUM after delete/reset could not run",
+                exc_info=True,
+            )
+        finally:
+            if self.db_path is not None:
+                secure_sqlite_path(self.db_path)
+
+    async def _vacuum_loop(self) -> None:
+        while self._vacuum_requested:
+            self._vacuum_requested = False
+            await asyncio.to_thread(self._vacuum_sqlite)
+
+    def _schedule_vacuum(self) -> None:
+        """Run checkpoint+VACUUM off the event loop after deletions."""
+        if self.url is not None:
+            return
+        self._vacuum_requested = True
+        if self._vacuum_task is None or self._vacuum_task.done():
+            self._vacuum_task = asyncio.create_task(self._vacuum_loop())
+
+    async def vacuum(self) -> None:
+        """Wait for any scheduled background VACUUM (also called by close)."""
+        task = self._vacuum_task
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+            self._vacuum_task = None
 
     # -- row -> dict converters ---------------------------------------------
 
@@ -662,7 +713,8 @@ class Database:
                 if successor is not None:
                     successor.is_default_master = True
             await session.commit()
-            return True
+        self._schedule_vacuum()
+        return True
 
     async def list_resumes(self) -> list[dict[str, Any]]:
         """List all resumes."""
@@ -1501,6 +1553,8 @@ class Database:
             if uploads_dir.exists():
                 shutil.rmtree(uploads_dir)
                 uploads_dir.mkdir(parents=True, exist_ok=True)
+
+        self._schedule_vacuum()
 
     # -- Tailoring queue -----------------------------------------------------
 

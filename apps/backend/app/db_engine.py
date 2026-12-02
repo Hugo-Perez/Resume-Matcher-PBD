@@ -14,6 +14,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateColumn
 
+from app.file_security import secure_sqlite_path
 from app.models import Base, Improvement, Resume
 
 __all__ = [
@@ -42,6 +43,15 @@ def _apply_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> Non
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=5000")
+        # Overwrite deleted/updated cells in the database file instead of
+        # leaving old row images in free pages.
+        cursor.execute("PRAGMA secure_delete=ON")
+        # Tighten the main file and any WAL/SHM sidecars that already exist.
+        cursor.execute("PRAGMA database_list")
+        for row in cursor.fetchall():
+            database_path = row[2]
+            if database_path and database_path != ":memory:":
+                secure_sqlite_path(Path(database_path))
     finally:
         cursor.close()
 

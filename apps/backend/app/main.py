@@ -21,6 +21,7 @@ from app.ai_budget import operation_error_content
 from app.api_auth import ApiTokenMiddleware, get_api_token
 from app.config import settings
 from app.database import DatabaseBusyError, db
+from app.file_security import secure_directory, set_private_umask
 from app.host_guard import HostGuardMiddleware
 from app.pdf import close_pdf_renderer
 from app.routers import (
@@ -51,7 +52,8 @@ _configure_application_logging()
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager."""
     # Startup
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    set_private_umask()
+    secure_directory(settings.data_dir)
     # Generate the per-install API token before serving requests. The Next.js
     # proxy reads the same owner-only file and adds the bearer header.
     get_api_token()
